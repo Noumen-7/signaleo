@@ -1,10 +1,17 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../common/prisma.service';
 import { CryptoService } from '../common/crypto.service';
 import { AuditService } from '../common/audit.service';
 import { StorageService } from '../common/storage.service';
 import { ListReportsQuery, UpdateAccountDto, UpdateStatusDto } from './staff.dto';
+import { ParentNotifyService } from '../parent/parent-notify.service';
 
 @Injectable()
 export class StaffService {
@@ -13,6 +20,7 @@ export class StaffService {
     private readonly crypto: CryptoService,
     private readonly audit: AuditService,
     private readonly storage: StorageService,
+    private readonly notify: ParentNotifyService,
   ) {}
 
   /** Liste sans contenu sensible (métadonnées uniquement) */
@@ -48,33 +56,62 @@ export class StaffService {
         createdAt: true,
         updatedAt: true,
         _count: { select: { messages: true, attachments: true } },
+        parentLinks: {
+          where: { kind: 'AUTHOR' },
+          select: { parent: { select: { pseudonym: true } } },
+        },
       },
     });
-    return reports.map(({ _count, ...r }) => ({
+    return reports.map(({ _count, parentLinks, ...r }) => ({
       ...r,
+      ...this.originInfo(r.authorOrigin, parentLinks[0]?.parent.pseudonym),
       messageCount: _count.messages,
       attachmentCount: _count.attachments,
     }));
+  }
+
+  /**
+   * Origine lisible par le staff : un « parent » n'est vérifié que si le dépôt vient d'un compte parent.
+   * Les anciens dossiers « PARENT » sans compte restent signalés comme non vérifiés.
+   */
+  private originInfo(origin: string, pseudonym?: string) {
+    return {
+      originVerified: origin === 'PARENT' && !!pseudonym,
+      parentPseudonym: pseudonym ?? null,
+    };
   }
 
   async detail(id: string, staffId: string) {
     const r = await this.prisma.report.findUnique({
       where: { id },
       include: {
-        messages: { orderBy: { createdAt: 'asc' } },
+        messages: {
+          orderBy: { createdAt: 'asc' },
+          include: { parent: { select: { pseudonym: true } } },
+        },
         internalNotes: {
           orderBy: { createdAt: 'asc' },
           include: { staff: { select: { displayName: true, email: true } } },
+        },
+        parentLinks: {
+          orderBy: { createdAt: 'asc' },
+          select: { kind: true, parent: { select: { pseudonym: true } } },
         },
       },
     });
     if (!r) throw new NotFoundException('Signalement introuvable');
     await this.audit.log('VIEW_REPORT', { staffId, reportId: id });
     const attachments = await this.storage.listMeta(id);
+    const authorLink = r.parentLinks.find((l) => l.kind === 'AUTHOR');
     return {
       id: r.id,
       type: r.type,
       authorOrigin: r.authorOrigin,
+      ...this.originInfo(r.authorOrigin, authorLink?.parent.pseudonym),
+      /** Parents rattachés via le code de l'élève (pseudonymes uniquement) */
+      linkedParents: r.parentLinks
+        .filter((l) => l.kind === 'LINKED')
+        .map((l) => l.parent.pseudonym),
       gravity: r.gravity,
       status: r.status,
       incidentDate: r.incidentDate,
@@ -87,6 +124,8 @@ export class StaffService {
       messages: r.messages.map((m) => ({
         id: m.id,
         author: m.author,
+        /** Message de parent authentifié : pseudonyme ; sinon (ancien message) = non vérifié */
+        parentPseudonym: m.parent?.pseudonym ?? null,
         content: this.crypto.decrypt(m.contentEnc),
         createdAt: m.createdAt,
       })),
@@ -123,6 +162,9 @@ export class StaffService {
       changes.push(`gravité ${before.gravity} → ${updated.gravity}`);
     }
     await this.audit.log('UPDATE_STATUS', { staffId, reportId: id, details: changes.join(', ') });
+    if (before.status !== updated.status) {
+      void this.notify.notifyStatusChange(id, updated.status);
+    }
     return updated;
   }
 
@@ -133,6 +175,7 @@ export class StaffService {
       data: { reportId: id, author: 'STAFF', contentEnc: this.crypto.encrypt(content) },
     });
     await this.audit.log('STAFF_REPLY', { staffId, reportId: id });
+    void this.notify.notifyStaffMessage(id);
     return { id: m.id, author: m.author, content, createdAt: m.createdAt };
   }
 
@@ -186,7 +229,25 @@ export class StaffService {
     });
   }
 
+  /** Vérifie le mot de passe de l’admin connecté avant toute action sensible. */
+  async assertAdminPassword(adminId: string, password: string) {
+    if (!password?.trim()) {
+      throw new BadRequestException('Mot de passe administrateur requis');
+    }
+    const admin = await this.prisma.staffUser.findUnique({
+      where: { id: adminId },
+      select: { passwordHash: true, active: true, role: true },
+    });
+    if (!admin?.active || admin.role !== 'ADMIN') {
+      throw new ForbiddenException('Action réservée à un administrateur actif');
+    }
+    const ok = await bcrypt.compare(password, admin.passwordHash);
+    if (!ok) throw new BadRequestException('Mot de passe incorrect');
+  }
+
   async updateAccount(id: string, dto: UpdateAccountDto, adminId: string) {
+    await this.assertAdminPassword(adminId, dto.adminPassword);
+
     const user = await this.prisma.staffUser.findUnique({ where: { id } });
     if (!user) throw new NotFoundException('Compte introuvable');
     if (id === adminId && dto.active === false) {
@@ -229,5 +290,36 @@ export class StaffService {
       details: `${updated.email} active=${updated.active} approved=${!!updated.approvedAt}`,
     });
     return updated;
+  }
+
+  async deleteAccount(id: string, adminPassword: string, adminId: string) {
+    await this.assertAdminPassword(adminId, adminPassword);
+
+    if (id === adminId) {
+      throw new BadRequestException('Vous ne pouvez pas supprimer votre propre compte');
+    }
+
+    const user = await this.prisma.staffUser.findUnique({ where: { id } });
+    if (!user) throw new NotFoundException('Compte introuvable');
+
+    if (user.role === 'ADMIN') {
+      const adminCount = await this.prisma.staffUser.count({ where: { role: 'ADMIN' } });
+      if (adminCount <= 1) {
+        throw new BadRequestException('Impossible de supprimer le dernier administrateur');
+      }
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.auditLog.updateMany({ where: { staffId: id }, data: { staffId: null } });
+      await tx.internalNote.updateMany({ where: { staffId: id }, data: { staffId: adminId } });
+      await tx.staffUser.delete({ where: { id } });
+    });
+
+    await this.audit.log('ACCOUNT_DELETE', {
+      staffId: adminId,
+      details: `${user.email} (${user.role}) — compte effacé`,
+    });
+
+    return { ok: true };
   }
 }

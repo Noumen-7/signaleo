@@ -1,17 +1,15 @@
 import Link from 'next/link';
-import { HelpButton } from '@/components/HelpButton';
 
 export default function Home() {
   return (
     <div className="gate">
       <div className="gate-inner">
-        <p className="gate-kicker">Signalement anonyme · établissement</p>
-        <h1 className="gate-title">
-          Que veux-tu faire&nbsp;?
-        </h1>
-        <p className="gate-lead">
-          Deux choix simples. Aucun compte. Aucun nom demandé.
+        <p className="gate-brand" aria-label="Signal'eo">
+          Signal&apos;eo
         </p>
+        <p className="gate-kicker">Signalement anonyme · établissement</p>
+        <h1 className="gate-title">Parle en toute confidentialité</h1>
+        <p className="gate-lead">Deux gestes simples. Aucun compte. Aucun nom demandé.</p>
 
         <div className="gate-actions">
           <Link href="/deposer" className="gate-btn gate-btn-primary" prefetch>
@@ -24,12 +22,16 @@ export default function Home() {
           </Link>
         </div>
 
-        <Link href="/responsable" className="gate-staff" prefetch={false}>
-          Espace responsable
-        </Link>
+        <nav className="gate-links" aria-label="Autres espaces">
+          <Link href="/parent" className="gate-staff" prefetch={false}>
+            Espace parent
+          </Link>
+          <span aria-hidden>·</span>
+          <Link href="/responsable" className="gate-staff" prefetch={false}>
+            Espace responsable
+          </Link>
+        </nav>
       </div>
-
-      <HelpButton />
     </div>
   );
 }

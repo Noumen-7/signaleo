@@ -41,11 +41,16 @@ enum MessageAuthor {
   STAFF
 }
 
-// Origine déclarée au dépôt — pas une identité
+// Origine du signalement — PARENT uniquement via un compte parent authentifié
 enum AuthorOrigin {
   VICTIME
   PARENT
   TEMOIN
+}
+
+enum ParentLinkKind {
+  AUTHOR // le parent a déposé le signalement
+  LINKED // rattaché via le code de suivi de l'élève
 }
 
 // Aucune donnée d'identité, aucune IP, aucun identifiant d'appareil.
@@ -67,6 +72,7 @@ model Report {
   internalNotes    InternalNote[]
   attachments      Attachment[]
   auditLogs        AuditLog[]
+  parentLinks      ParentReportLink[]
 
   @@index([status])
   @@index([type])
@@ -93,10 +99,75 @@ model Message {
   reportId   String
   report     Report        @relation(fields: [reportId], references: [id], onDelete: Cascade)
   author     MessageAuthor
+  /// Renseigné uniquement pour un message de parent authentifié (vérifié)
+  parentId   String?
+  parent     ParentUser?   @relation(fields: [parentId], references: [id], onDelete: SetNull)
   contentEnc String
   createdAt  DateTime      @default(now())
 
   @@index([reportId])
+}
+
+/// Code d'invitation remis par l'établissement — seul le hash est stocké.
+model ParentInvite {
+  id          String      @id @default(uuid())
+  codeHash    String      @unique
+  /// Note interne admin (à qui le code a été remis) — jamais exposée au parent
+  label       String?
+  /// Fin de validité (fin d'année scolaire par défaut)
+  expiresAt   DateTime
+  usedAt      DateTime?
+  revokedAt   DateTime?
+  createdById String?
+  createdAt   DateTime    @default(now())
+  parent      ParentUser?
+}
+
+/// Compte parent : créé uniquement avec un code d'invitation valide.
+model ParentUser {
+  id             String             @id @default(uuid())
+  email          String             @unique
+  passwordHash   String
+  displayName    String
+  /// Identité visible du staff (ex. « Parent #K7M2 ») — le vrai nom reste réservé à l'admin
+  pseudonym      String             @unique
+  active         Boolean            @default(true)
+  /// Accès valable jusqu'à cette date (= expiration du code d'invitation)
+  accessUntil    DateTime
+  failedAttempts Int                @default(0)
+  lockedUntil    DateTime?
+  createdAt      DateTime           @default(now())
+  inviteId       String             @unique
+  invite         ParentInvite       @relation(fields: [inviteId], references: [id])
+  reportLinks    ParentReportLink[]
+  messages       Message[]
+  pushSubs       ParentPushSubscription[]
+}
+
+/// Abonnement Web Push (notification système) pour un compte parent
+model ParentPushSubscription {
+  id        String     @id @default(uuid())
+  parentId  String
+  parent    ParentUser @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  endpoint  String     @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime   @default(now())
+
+  @@index([parentId])
+}
+
+model ParentReportLink {
+  id        String         @id @default(uuid())
+  reportId  String
+  report    Report         @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  parentId  String
+  parent    ParentUser     @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  kind      ParentLinkKind
+  createdAt DateTime       @default(now())
+
+  @@unique([reportId, parentId])
+  @@index([parentId])
 }
 
 /// Notes internes — jamais exposées au suivi public

@@ -16,3 +16,10 @@ apps/api/uploads/
 Thumbs.db
 coverage/
 *.pem
+tools/cloudflared.exe
+apps/mobile/android/local.properties
+apps/mobile/android/.gradle/
+apps/mobile/android/app/build/
+apps/mobile/android/build/
+apps/mobile/android/captures/
+apps/mobile/*.apk

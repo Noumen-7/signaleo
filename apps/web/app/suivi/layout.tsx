@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
+import Loading from './loading';
 
 export default function SuiviLayout({ children }: { children: React.ReactNode }) {
-  return <Suspense fallback={<p className="muted">Chargement…</p>}>{children}</Suspense>;
+  return <Suspense fallback={<Loading />}>{children}</Suspense>;
 }

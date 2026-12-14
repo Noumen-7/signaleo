@@ -7,7 +7,7 @@ class LoginDto {
   email: string;
 
   @IsString()
-  @MinLength(12, { message: 'Le mot de passe doit contenir au moins 12 caractères' })
+  @MinLength(1)
   @MaxLength(200)
   password: string;
 }

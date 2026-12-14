@@ -1,0 +1,22 @@
+{
+  "name": "mobile",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Coque Android WebView Signal'eo (charge l'URL HTTPS distante)",
+  "scripts": {
+    "sync": "npx cap sync android",
+    "open": "npx cap open android",
+    "apk": "cd android && .\\gradlew.bat assembleDebug",
+    "apk:release": "cd android && .\\gradlew.bat assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/app": "^7.1.0",
+    "@capacitor/core": "^7.4.3",
+    "@capacitor/splash-screen": "^7.0.3",
+    "@capacitor/status-bar": "^7.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3"
+  }
+}

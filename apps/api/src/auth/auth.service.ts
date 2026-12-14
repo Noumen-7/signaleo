@@ -74,7 +74,7 @@ export class AuthService {
       );
     }
 
-    if (!password || password.length < MIN_PASSWORD_LENGTH) {
+    if (!password) {
       throw new UnauthorizedException(GENERIC_ERROR);
     }
 

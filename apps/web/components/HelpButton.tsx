@@ -2,7 +2,11 @@
 
 import { useEffect, useId, useState } from 'react';
 
-export function HelpButton() {
+type HelpButtonProps = {
+  variant?: 'fab' | 'nav';
+};
+
+export function HelpButton({ variant = 'fab' }: HelpButtonProps) {
   const [open, setOpen] = useState(false);
   const titleId = useId();
 
@@ -19,7 +23,7 @@ export function HelpButton() {
     <>
       <button
         type="button"
-        className="help-fab"
+        className={variant === 'nav' ? 'help-nav' : 'help-fab'}
         aria-label="Comment utiliser Signal'eo"
         aria-expanded={open}
         onClick={() => setOpen(true)}

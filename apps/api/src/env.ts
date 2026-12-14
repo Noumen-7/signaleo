@@ -19,4 +19,8 @@ export const env = {
   uploadDir: process.env.UPLOAD_DIR
     ? path.resolve(process.env.UPLOAD_DIR)
     : path.resolve(__dirname, '../../../uploads'),
+  /** Clés VAPID optionnelles — sans elles, seul le temps réel in-app (SSE) est actif. */
+  vapidPublicKey: process.env.VAPID_PUBLIC_KEY || null,
+  vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || null,
+  vapidSubject: process.env.VAPID_SUBJECT || 'mailto:admin@signaleo.local',
 };

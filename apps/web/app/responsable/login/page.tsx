@@ -59,7 +59,7 @@ export default function LoginPage() {
         body: { email, password },
       });
       session.save(r.accessToken, r.user);
-      router.push(r.user.role === 'ADMIN' ? '/responsable/comptes' : '/responsable');
+      router.push('/responsable');
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -68,18 +68,18 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="auth-page">
+    <div className={`auth-page ${mode === 'register' ? 'is-register' : 'is-login'}`}>
       <div className="auth-hero">
         <p className="auth-eyebrow">Personnel de l&apos;établissement</p>
         <h1>Espace responsable</h1>
         <p className="muted auth-lead" aria-live="polite">
           {mode === 'login'
-            ? 'Compte déjà validé ? Connecte-toi pour traiter les signalements.'
+            ? 'Compte déjà validé ? Connecte-toi pour traiter les dossiers.'
             : 'Nouveau ici ? Crée ton compte — l’admin valide, puis tu pourras te connecter.'}
         </p>
       </div>
 
-      <div className="auth-card card">
+      <div className={`auth-card card ${mode === 'register' ? 'is-grown' : ''}`}>
         <div
           className="auth-tabs"
           role="tablist"
@@ -118,11 +118,11 @@ export default function LoginPage() {
           id={`${tabsId}-panel`}
           role="tabpanel"
           aria-labelledby={`${tabsId}-${mode}`}
-          className="auth-panel-frame"
+          className={`auth-panel-frame ${mode === 'register' ? 'is-tall' : ''}`}
         >
           <form
             key={animKey}
-            className={`auth-panel auth-slide-${dir}`}
+            className={`auth-panel auth-slide-${dir} ${mode === 'register' ? 'auth-grow' : 'auth-shrink'}`}
             onSubmit={submit}
           >
             {error && <div className="alert alert-error">{error}</div>}
@@ -162,7 +162,7 @@ export default function LoginPage() {
                 id="password"
                 type="password"
                 required
-                minLength={12}
+                minLength={mode === 'register' ? 12 : 1}
                 autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

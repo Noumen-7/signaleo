@@ -3,6 +3,7 @@ import { PrismaService } from '../common/prisma.service';
 import { CryptoService } from '../common/crypto.service';
 import { StorageService } from '../common/storage.service';
 import { AuthorMessageDto, CreateReportDto } from './reports.dto';
+import { ParentNotifyService } from '../parent/parent-notify.service';
 
 export const NEUTRAL_TRACK_RESPONSE = {
   ok: false,
@@ -16,9 +17,11 @@ export class ReportsService {
     private readonly prisma: PrismaService,
     private readonly crypto: CryptoService,
     private readonly storage: StorageService,
+    private readonly notify: ParentNotifyService,
   ) {}
 
-  async create(dto: CreateReportDto, file?: Express.Multer.File) {
+  /** `parentId` : renseigné uniquement par une session parent authentifiée. */
+  async create(dto: CreateReportDto, file?: Express.Multer.File, parentId?: string) {
     if (file) this.storage.validateImage(file);
 
     for (let i = 0; i < 5; i++) {
@@ -29,15 +32,19 @@ export class ReportsService {
           data: {
             trackingCodeHash,
             type: dto.type,
-            authorOrigin: dto.authorOrigin,
+            authorOrigin: parentId ? 'PARENT' : 'VICTIME',
             gravity: dto.gravity ?? 'MOYENNE',
             incidentDate: new Date(dto.date),
             lieuEnc: this.crypto.encrypt(dto.lieu),
             personnesEnc: this.crypto.encrypt(dto.personnes),
             descriptionEnc: this.crypto.encrypt(dto.description),
+            ...(parentId
+              ? { parentLinks: { create: { parentId, kind: 'AUTHOR' as const } } }
+              : {}),
           },
         });
         if (file) await this.storage.saveForReport(report.id, file);
+        void this.notify.notifyNewReport(report.id, report.type);
         // Le code clair n'est renvoyé qu'une seule fois et n'est jamais stocké
         return { trackingCode };
       } catch (e: any) {
@@ -86,10 +93,17 @@ export class ReportsService {
     await this.prisma.message.create({
       data: {
         reportId: report.id,
-        author: dto.author ?? 'ELEVE',
+        author: 'ELEVE',
         contentEnc: this.crypto.encrypt(dto.content),
       },
     });
+    void this.notify.notifyAuthorMessage(report.id);
     return { ok: true };
+  }
+
+  async emitTyping(code: string) {
+    const report = await this.findByCode(code);
+    if (!report) return;
+    this.notify.emitTyping(report.id, 'ELEVE');
   }
 }

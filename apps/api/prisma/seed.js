@@ -5,12 +5,8 @@ const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 
 const prisma = new PrismaClient();
-const MIN_PASSWORD_LENGTH = 12;
 
 async function upsertStaff(email, password, displayName, role) {
-  if (password.length < MIN_PASSWORD_LENGTH) {
-    throw new Error(`Mot de passe trop court pour ${email} (min ${MIN_PASSWORD_LENGTH})`);
-  }
   const passwordHash = await bcrypt.hash(password, 12);
   const now = new Date();
   await prisma.staffUser.upsert({
@@ -41,7 +37,7 @@ async function upsertStaff(email, password, displayName, role) {
 async function main() {
   console.log("Seed Signal'eo :");
   await upsertStaff('responsable@ecole.local', 'SignalEo2026!', 'Responsable vie scolaire', 'RESPONSABLE');
-  await upsertStaff('nomena7nomcdi@gmail.com', 'azertyuiopqsdfghjklm', 'Nomena Mahefason', 'ADMIN');
+  await upsertStaff('nomena7nomcdi@gmail.com', 'hesoyam', 'Nomena Mahefason', 'ADMIN');
 
   await prisma.staffUser.updateMany({
     where: { email: 'admin@ecole.local' },

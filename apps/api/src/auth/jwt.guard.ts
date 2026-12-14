@@ -15,6 +15,8 @@ export interface StaffPayload {
   email: string;
   role: StaffRoleT;
   name: string;
+  /** Présent uniquement sur les jetons parent (rejetés ici) */
+  typ?: string;
 }
 
 export const ROLES_KEY = 'roles';
@@ -30,10 +32,16 @@ export class JwtGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest();
     const header: string | undefined = req.headers['authorization'];
-    if (!header?.startsWith('Bearer ')) throw new UnauthorizedException();
+    const qToken = typeof req.query?.token === 'string' ? req.query.token.trim() : '';
+    const token = header?.startsWith('Bearer ') ? header.slice(7) : qToken || null;
+    if (!token) throw new UnauthorizedException();
     try {
-      req.staff = await this.jwt.verifyAsync<StaffPayload>(header.slice(7));
+      req.staff = await this.jwt.verifyAsync<StaffPayload>(token);
     } catch {
+      throw new UnauthorizedException('Session expirée');
+    }
+    // Un jeton parent n'ouvre jamais l'espace personnel
+    if (req.staff.typ === 'parent' || !req.staff.role) {
       throw new UnauthorizedException('Session expirée');
     }
     const roles = this.reflector.getAllAndOverride<StaffRoleT[]>(ROLES_KEY, [

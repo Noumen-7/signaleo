@@ -1,24 +1,14 @@
 import { IsDateString, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
-import {
-  AUTHOR_ORIGINS,
-  AuthorOriginT,
-  GRAVITIES,
-  GravityT,
-  REPORT_TYPES,
-  ReportTypeT,
-} from '../common/enums';
+import { GRAVITIES, GravityT, REPORT_TYPES, ReportTypeT } from '../common/enums';
 
 /**
  * Formulaire anonyme : aucun champ d'identité.
  * Tout champ non déclaré ici est rejeté (forbidNonWhitelisted).
+ * L'origine (élève / parent vérifié) n'est PAS un champ : elle est déduite de la session.
  */
 export class CreateReportDto {
   @IsIn(REPORT_TYPES)
   type: ReportTypeT;
-
-  /** Origine : victime ou parent (pas une identité) */
-  @IsIn(AUTHOR_ORIGINS)
-  authorOrigin: AuthorOriginT;
 
   @IsDateString()
   date: string;
@@ -43,13 +33,10 @@ export class CreateReportDto {
   gravity?: GravityT;
 }
 
+/** Message public (code de suivi) : toujours attribué à l'élève, jamais au parent. */
 export class AuthorMessageDto {
   @IsString()
   @MinLength(1)
   @MaxLength(2000)
   content: string;
-
-  @IsOptional()
-  @IsIn(['ELEVE', 'PARENT'])
-  author?: 'ELEVE' | 'PARENT';
 }

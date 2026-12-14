@@ -44,6 +44,13 @@ export class StaffMessageDto {
   content: string;
 }
 
+/** Ping « en train d’écrire » — corps vide accepté */
+export class TypingDto {
+  @IsOptional()
+  @IsString()
+  noop?: string;
+}
+
 export class InternalNoteDto {
   @IsString()
   @MinLength(1)
@@ -52,6 +59,12 @@ export class InternalNoteDto {
 }
 
 export class UpdateAccountDto {
+  /** Mot de passe de l’admin connecté — obligatoire pour toute action sur un compte */
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  adminPassword: string;
+
   @IsOptional()
   @IsBoolean()
   active?: boolean;
@@ -66,4 +79,37 @@ export class UpdateAccountDto {
   @MinLength(2)
   @MaxLength(120)
   displayName?: string;
+}
+
+/** Action admin sensible sur les parents : mot de passe admin obligatoire */
+export class AdminPasswordDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  adminPassword: string;
+}
+
+export class CreateInviteDto extends AdminPasswordDto {
+  /** Note interne (à qui le code est remis) — jamais visible du parent */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  label?: string;
+
+  /** Fin de validité ; par défaut : fin de l'année scolaire (31 août) */
+  @IsOptional()
+  @IsDateString()
+  expiresAt?: string;
+}
+
+export class UpdateParentDto extends AdminPasswordDto {
+  @IsBoolean()
+  active: boolean;
+}
+
+export class DeleteAccountDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  adminPassword: string;
 }

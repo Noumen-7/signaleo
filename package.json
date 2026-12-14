@@ -11,8 +11,14 @@
     "db:seed": "npm run seed -w apps/api",
     "dev:api": "npm run dev -w apps/api",
     "dev:web": "npm run dev -w apps/web",
+    "dev:web:https": "npm run dev:https -w apps/web",
+    "dev:tunnel": "tools\\cloudflared.exe tunnel --url http://127.0.0.1:3000 --no-autoupdate",
+    "dev:tunnel:lt": "npx --yes localtunnel --port 3000",
+    "dev:tunnel:cf": "tools\\cloudflared.exe tunnel --url http://127.0.0.1:3000 --no-autoupdate",
     "dev": "concurrently -n api,web -c green,cyan \"npm run dev:api\" \"npm run dev:web\"",
-    "build": "npm run build -w apps/api && npm run build -w apps/web"
+    "build": "npm run build -w apps/api && npm run build -w apps/web",
+    "mobile:sync": "npm run sync -w mobile",
+    "mobile:apk": "npm run sync -w mobile && npm run apk -w mobile"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

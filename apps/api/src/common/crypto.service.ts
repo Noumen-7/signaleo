@@ -4,6 +4,7 @@ import { env } from '../env';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sans 0/O/1/I pour éviter les confusions
 const CODE_LENGTH = 16;
+const INVITE_LENGTH = 12;
 
 @Injectable()
 export class CryptoService {
@@ -64,5 +65,30 @@ export class CryptoService {
 
   isPlausibleCode(code: string): boolean {
     return this.normalizeCode(code).length === CODE_LENGTH;
+  }
+
+  /** Code d'invitation parent : XXXX-XXXX-XXXX (12 caractères utiles) */
+  generateInviteCode(): string {
+    let raw = '';
+    for (let i = 0; i < INVITE_LENGTH; i++) raw += ALPHABET[randomInt(ALPHABET.length)];
+    return raw.match(/.{4}/g)!.join('-');
+  }
+
+  isPlausibleInvite(code: string): boolean {
+    return this.normalizeCode(code).length === INVITE_LENGTH;
+  }
+
+  /** Hash distinct des codes de suivi (préfixe de domaine) */
+  hashInviteCode(code: string): string {
+    return createHash('sha256')
+      .update('parent-invite:' + this.normalizeCode(code) + env.trackingPepper)
+      .digest('hex');
+  }
+
+  /** Pseudonyme visible du staff : « Parent #K7M2 » */
+  generatePseudonym(): string {
+    let raw = '';
+    for (let i = 0; i < 4; i++) raw += ALPHABET[randomInt(ALPHABET.length)];
+    return `Parent #${raw}`;
   }
 }

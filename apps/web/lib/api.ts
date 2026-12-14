@@ -1,4 +1,16 @@
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+/**
+ * Même origine que le front (`/backend` → proxy Next vers l’API).
+ * Obligatoire pour HTTPS / tunnel / téléphone : un seul certificat, pas de :3001 exposé.
+ */
+function resolveApiUrl() {
+  if (typeof window !== 'undefined') {
+    return `${window.location.origin}/backend`;
+  }
+  return process.env.NEXT_PUBLIC_API_URL ?? 'http://127.0.0.1:3001';
+}
+
+/** Toujours recalculé (hostname du navigateur), pas une constante figée au chargement du module. */
+export const getApiUrl = resolveApiUrl;
 
 const TOKEN_KEY = 'signaleo_token';
 const USER_KEY = 'signaleo_user';
@@ -30,6 +42,38 @@ export const session = {
   },
 };
 
+const PARENT_TOKEN_KEY = 'signaleo_parent_token';
+const PARENT_USER_KEY = 'signaleo_parent_user';
+
+export type ParentUser = {
+  email: string;
+  name: string;
+  /** Identité visible du staff (ex. « Parent #K7M2 ») */
+  pseudonym: string;
+  accessUntil: string;
+};
+
+/** Session parent — distincte de la session personnel ; sessionStorage = fermée avec l'onglet. */
+export const parentSession = {
+  get token() {
+    if (typeof window === 'undefined') return null;
+    return sessionStorage.getItem(PARENT_TOKEN_KEY);
+  },
+  get user(): ParentUser | null {
+    if (typeof window === 'undefined') return null;
+    const raw = sessionStorage.getItem(PARENT_USER_KEY);
+    return raw ? (JSON.parse(raw) as ParentUser) : null;
+  },
+  save(token: string, user: ParentUser) {
+    sessionStorage.setItem(PARENT_TOKEN_KEY, token);
+    sessionStorage.setItem(PARENT_USER_KEY, JSON.stringify(user));
+  },
+  clear() {
+    sessionStorage.removeItem(PARENT_TOKEN_KEY);
+    sessionStorage.removeItem(PARENT_USER_KEY);
+  },
+};
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -41,14 +85,24 @@ export class ApiError extends Error {
 
 export async function api<T>(
   path: string,
-  opts: { method?: string; body?: unknown; auth?: boolean; formData?: FormData } = {},
+  opts: {
+    method?: string;
+    body?: unknown;
+    /** true / 'staff' = session personnel ; 'parent' = session parent */
+    auth?: boolean | 'staff' | 'parent';
+    formData?: FormData;
+  } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
   if (!opts.formData) headers['Content-Type'] = 'application/json';
-  if (opts.auth && session.token) headers.Authorization = `Bearer ${session.token}`;
+  if (opts.auth === 'parent') {
+    if (parentSession.token) headers.Authorization = `Bearer ${parentSession.token}`;
+  } else if (opts.auth && session.token) {
+    headers.Authorization = `Bearer ${session.token}`;
+  }
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, {
+    res = await fetch(`${getApiUrl()}${path}`, {
       method: opts.method ?? 'GET',
       headers,
       body: opts.formData
@@ -77,7 +131,7 @@ export async function fetchBlob(path: string): Promise<Blob> {
   if (session.token) headers.Authorization = `Bearer ${session.token}`;
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, {
+    res = await fetch(`${getApiUrl()}${path}`, {
       headers,
       cache: 'no-store',
       referrerPolicy: 'no-referrer',
